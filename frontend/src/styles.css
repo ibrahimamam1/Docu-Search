@@ -1,0 +1,110 @@
+:root {
+  color-scheme: dark;
+  --bg-primary: #0b0f17;
+  --bg-secondary: #121826;
+  --bg-tertiary: #1a2234;
+  --border-subtle: #263147;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --amber: #f59e0b;
+  --green: #10b981;
+  --red: #ef4444;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+@keyframes cite-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+    background-color: rgba(245, 158, 11, 0.42);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(245, 158, 11, 0);
+    background-color: rgba(245, 158, 11, 0.24);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+    background-color: rgba(245, 158, 11, 0.28);
+  }
+}
+
+.citation-highlight-box {
+  position: absolute;
+  border: 2px solid #f59e0b;
+  border-radius: 4px;
+  background-color: rgba(245, 158, 11, 0.28);
+  pointer-events: none;
+  animation: cite-pulse 1.6s ease-out 2;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+  color: #f8fafc;
+}
+
+.markdown-body p {
+  margin: 0.45rem 0;
+  line-height: 1.6;
+}
+
+.markdown-body code {
+  background: rgba(148, 163, 184, 0.16);
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.88em;
+}
+
+.markdown-body pre {
+  background: #090d14;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75rem 0;
+  font-size: 0.9rem;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.4rem 0.65rem;
+  text-align: left;
+}
+
+.markdown-body th {
+  background: var(--bg-tertiary);
+}

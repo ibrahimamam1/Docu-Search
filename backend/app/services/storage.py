@@ -134,6 +134,14 @@ class ObjectStorageService:
         """Delete an object from storage (no-op if already absent)."""
         await anyio.to_thread.run_sync(self._delete_object_sync, object_key)
 
+    def _download_bytes_sync(self, object_key: str) -> bytes:
+        resp = self._internal.get_object(Bucket=self.bucket, Key=object_key)
+        return resp["Body"].read()
+
+    async def download_bytes(self, object_key: str) -> bytes:
+        """Download raw file bytes from storage for worker ingestion."""
+        return await anyio.to_thread.run_sync(self._download_bytes_sync, object_key)
+
 
 @lru_cache
 def get_storage_service() -> ObjectStorageService:

@@ -13,7 +13,9 @@ async def clean_db() -> AsyncGenerator[None, None]:
     """Reset relational tables before each test against real PostgreSQL."""
     async with AsyncSessionLocal() as session:
         await session.execute(
-            text("TRUNCATE TABLE documents, workspace_members, workspaces, users CASCADE")
+            text(
+                "TRUNCATE TABLE document_chunks, documents, workspace_members, workspaces, users CASCADE"
+            )
         )
         await session.commit()
     await engine.dispose()

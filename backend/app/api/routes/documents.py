@@ -1,7 +1,13 @@
+import asyncio
 import uuid
+from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import redis.asyncio as aioredis
+from arq import ArqRedis, create_pool
+from arq.connections import RedisSettings
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +21,7 @@ from app.schemas.document import (
     UploadInitRequest,
     UploadInitResponse,
 )
+from app.services.ingestion import publish_document_event, workspace_events_channel
 from app.services.storage import ObjectStorageService, build_object_key, get_storage_service
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/documents", tags=["documents"])
@@ -31,6 +38,40 @@ ALLOWED_MIME_TYPES = {
 ViewerMember = Annotated[WorkspaceMember, Depends(require_workspace_role(WorkspaceRole.VIEWER))]
 EditorMember = Annotated[WorkspaceMember, Depends(require_workspace_role(WorkspaceRole.EDITOR))]
 StorageDep = Annotated[ObjectStorageService, Depends(get_storage_service)]
+
+
+async def _enqueue_ingestion(request: Request, doc: Document) -> None:
+    """Push an ingestion job to ARQ and publish a QUEUED status event."""
+    arq_pool: ArqRedis | None = getattr(request.app.state, "arq", None)
+    created_temp_pool = False
+    if arq_pool is None:
+        arq_pool = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
+        created_temp_pool = True
+
+    redis_client: aioredis.Redis | None = getattr(request.app.state, "redis", None)
+    created_temp_redis = False
+    if redis_client is None:
+        redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+        created_temp_redis = True
+
+    try:
+        # Use a unique job suffix per enqueue attempt so retries aren't deduplicated away by ARQ.
+        await arq_pool.enqueue_job(
+            "ingest_document_job",
+            str(doc.id),
+            _job_id=f"ingest:{doc.id}:{uuid.uuid4().hex[:8]}",
+        )
+        await publish_document_event(
+            redis_client,
+            workspace_id=doc.workspace_id,
+            document_id=doc.id,
+            status=DocumentStatus.QUEUED,
+        )
+    finally:
+        if created_temp_pool:
+            await arq_pool.aclose()
+        if created_temp_redis:
+            await redis_client.aclose()
 
 
 async def _get_workspace_document(
@@ -116,11 +157,12 @@ async def initiate_upload(
 async def complete_upload(
     workspace_id: uuid.UUID,
     document_id: uuid.UUID,
+    request: Request,
     _: EditorMember,
     db: DbSession,
     storage: StorageDep,
 ) -> DocumentResponse:
-    """Verify the object arrived in storage and transition the document to QUEUED."""
+    """Verify the object arrived in storage, set QUEUED, and enqueue ARQ ingestion."""
     doc = await _get_workspace_document(db, workspace_id, document_id)
     if doc.status != DocumentStatus.PENDING:
         return DocumentResponse.model_validate(doc)
@@ -140,7 +182,70 @@ async def complete_upload(
     doc.status = DocumentStatus.QUEUED
     await db.commit()
     await db.refresh(doc)
+    await _enqueue_ingestion(request, doc)
     return DocumentResponse.model_validate(doc)
+
+
+@router.post("/{document_id}/retry", response_model=DocumentResponse)
+async def retry_ingestion(
+    workspace_id: uuid.UUID,
+    document_id: uuid.UUID,
+    request: Request,
+    _: EditorMember,
+    db: DbSession,
+) -> DocumentResponse:
+    """Re-queue a failed document for idempotent ingestion."""
+    doc = await _get_workspace_document(db, workspace_id, document_id)
+    if doc.status != DocumentStatus.FAILED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only failed documents can be retried",
+        )
+    doc.status = DocumentStatus.QUEUED
+    doc.error_message = None
+    await db.commit()
+    await db.refresh(doc)
+    await _enqueue_ingestion(request, doc)
+    return DocumentResponse.model_validate(doc)
+
+
+@router.get("/events")
+async def stream_document_events(
+    workspace_id: uuid.UUID,
+    request: Request,
+    _: ViewerMember,
+) -> StreamingResponse:
+    """Stream real-time document ingestion status updates via Redis Pub/Sub -> SSE."""
+    channel = workspace_events_channel(workspace_id)
+
+    async def event_generator() -> AsyncGenerator[str, None]:
+        redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+        pubsub = redis_client.pubsub()
+        await pubsub.subscribe(channel)
+        try:
+            yield ": connected\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                if msg is not None and isinstance(msg.get("data"), str):
+                    yield f"event: document_status\ndata: {msg['data']}\n\n"
+                else:
+                    await asyncio.sleep(0.1)
+        finally:
+            await pubsub.unsubscribe(channel)
+            await pubsub.aclose()
+            await redis_client.aclose()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("", response_model=list[DocumentResponse])

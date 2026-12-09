@@ -52,6 +52,19 @@ class Settings(BaseSettings):
     EMBEDDING_DIM: int = 384
     EMBEDDING_BATCH_SIZE: int = 32
 
+    # LLM Providers (100% free options: auto, extractive, ollama, groq, gemini)
+    LLM_PROVIDER: str = "auto"
+    OLLAMA_BASE_URL: str = ""
+    OLLAMA_MODEL: str = "llama3.2:3b"
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "llama-3.1-8b-instant"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.0-flash"
+
+    # Rate Limiting (requests per 60s window)
+    RATE_LIMIT_CHAT_PER_MIN: int = 30
+    RATE_LIMIT_UPLOAD_PER_MIN: int = 20
+
 
 @lru_cache
 def get_settings() -> Settings:

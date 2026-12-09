@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, DbSession, require_workspace_role
 from app.core.config import get_settings
+from app.core.rate_limit import enforce_sliding_window_rate_limit
 from app.models.document import Document, DocumentStatus
 from app.models.workspace import WorkspaceMember, WorkspaceRole
 from app.schemas.document import (
@@ -91,12 +92,19 @@ async def _get_workspace_document(
 async def initiate_upload(
     workspace_id: uuid.UUID,
     payload: UploadInitRequest,
+    request: Request,
     _: EditorMember,
     current_user: CurrentUser,
     db: DbSession,
     storage: StorageDep,
 ) -> UploadInitResponse:
     """Validate file metadata, check SHA-256 duplicates, and issue a presigned PUT URL."""
+    await enforce_sliding_window_rate_limit(
+        request=request,
+        bucket="upload",
+        subject_id=f"{workspace_id}:{current_user.id}",
+        limit=settings.RATE_LIMIT_UPLOAD_PER_MIN,
+    )
     if payload.mime_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,

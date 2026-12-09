@@ -14,7 +14,8 @@ async def clean_db() -> AsyncGenerator[None, None]:
     async with AsyncSessionLocal() as session:
         await session.execute(
             text(
-                "TRUNCATE TABLE document_chunks, documents, workspace_members, workspaces, users CASCADE"
+                "TRUNCATE TABLE message_citations, chat_messages, chat_sessions, "
+                "document_chunks, documents, workspace_members, workspaces, users CASCADE"
             )
         )
         await session.commit()

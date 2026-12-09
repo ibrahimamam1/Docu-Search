@@ -5,12 +5,18 @@ from abc import ABC, abstractmethod
 from functools import lru_cache
 
 import anyio
+import httpx
 
 from app.core.config import get_settings
 
 settings = get_settings()
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+def _l2_normalize(vec: list[float]) -> list[float]:
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
 
 
 class EmbeddingProvider(ABC):
@@ -47,8 +53,7 @@ class LocalHashEmbeddingProvider(EmbeddingProvider):
             sign = 1.0 if (digest[4] & 1) == 0 else -1.0
             vec[bucket] += sign
 
-        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-        return [v / norm for v in vec]
+        return _l2_normalize(vec)
 
     async def embed_texts(self, texts: list[str]) -> list[list[float]]:
         return [self._embed_one(t) for t in texts]
@@ -71,9 +76,65 @@ class FastEmbedProvider(EmbeddingProvider):
         return await anyio.to_thread.run_sync(self._embed_sync, texts)
 
 
+class GeminiEmbeddingProvider(EmbeddingProvider):
+    """Free-tier Google Gemini API embeddings (zero local RAM, ideal for 512MB Render)."""
+
+    def __init__(self, api_key: str, dim: int = 384) -> None:
+        self.api_key = api_key
+        self.dim = dim
+
+    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"gemini-embedding-001:batchEmbedContents?key={self.api_key}"
+        )
+        requests_payload = [
+            {
+                "model": "models/gemini-embedding-001",
+                "content": {"parts": [{"text": text}]},
+                "outputDimensionality": self.dim,
+            }
+            for text in texts
+        ]
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(url, json={"requests": requests_payload})
+            resp.raise_for_status()
+            data = resp.json()
+        return [_l2_normalize(item["values"]) for item in data["embeddings"]]
+
+
+class HuggingFaceEmbeddingProvider(EmbeddingProvider):
+    """Free Hugging Face Router embeddings (zero local RAM, 384-dim bge-small-en-v1.5)."""
+
+    def __init__(self, token: str, model: str = "sentence-transformers/bge-small-en-v1.5") -> None:
+        self.token = token
+        self.model = model
+
+    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                "https://router.huggingface.co/v1/embeddings",
+                headers={"Authorization": f"Bearer {self.token}"},
+                json={"model": self.model, "input": texts},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        ordered = sorted(data["data"], key=lambda item: item["index"])
+        return [_l2_normalize(item["embedding"]) for item in ordered]
+
+
 @lru_cache
 def get_embedding_provider() -> EmbeddingProvider:
     """Return the configured embedding provider singleton."""
-    if settings.EMBEDDING_PROVIDER == "local-hash":
+    mode = settings.EMBEDDING_PROVIDER.lower()
+    if mode == "local-hash":
         return LocalHashEmbeddingProvider(dim=settings.EMBEDDING_DIM)
+    if mode == "gemini":
+        return GeminiEmbeddingProvider(api_key=settings.GEMINI_API_KEY, dim=settings.EMBEDDING_DIM)
+    if mode == "huggingface":
+        return HuggingFaceEmbeddingProvider(token=settings.HF_TOKEN)
     return FastEmbedProvider(model_name=settings.EMBEDDING_MODEL)

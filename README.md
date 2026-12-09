@@ -80,18 +80,18 @@ Every service in this stack runs permanently at **$0/month without entering a cr
    - Create a private bucket and an App Key with Read/Write access to that bucket.
    - Note the S3 Endpoint (e.g. `https://s3.us-west-004.backblazeb2.com`) and region (`us-west-004`).
    - Under **Bucket Settings → CORS Rules**, allow `PUT`, `GET`, `HEAD` from your Vercel origin (`https://your-app.vercel.app`).
-4. **Backend API + ARQ Worker — [Hugging Face Spaces](https://huggingface.co/spaces) (Docker Space, 16 GB RAM Free)**
-   - Create a new **Docker** Space (public, blank template).
-   - Push only the `backend/` folder to your Space using Git subtree:
-     ```bash
-     git remote add hf https://huggingface.co/spaces/<YOUR_HF_USER>/<YOUR_SPACE_NAME>
-     git subtree push --prefix backend hf main
-     ```
-   - In the Space **Settings → Variables and Secrets**, add:
-     - Secrets: `DATABASE_URL`, `REDIS_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `JWT_SECRET_KEY`, and optionally `GEMINI_API_KEY` or `GROQ_API_KEY`
-     - Variables: `ENVIRONMENT=production`, `DEBUG=false`, `S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_BUCKET`, `S3_REGION`, `FRONTEND_ORIGIN=https://your-app.vercel.app`, `EMBEDDING_PROVIDER=fastembed`, `LLM_PROVIDER=auto`
-   - Wait for `/health` at `https://<YOUR_HF_USER>-<YOUR_SPACE_NAME>.hf.space/health` to return `{"status": "healthy"}`.
+4. **Backend API + ARQ Worker — [Render](https://render.com) (Free Web Service, No Card Required)**
+   - Create a **New Web Service** from GitHub (`Root Directory`: `backend`, `Runtime`: `Docker`, `Instance Type`: `Free`), or deploy via [render.yaml](render.yaml).
+   - Set environment variables:
+     - `ENVIRONMENT=production`, `DEBUG=false`, `RUN_EMBEDDED_WORKER=true`
+     - `DATABASE_URL` = your Neon `postgresql://...` URL
+     - `REDIS_URL` = your Upstash `rediss://...` URL (note `rediss://` with double `s` for TLS)
+     - `S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
+     - `JWT_SECRET_KEY` = random 32+ character secret
+     - `FRONTEND_ORIGIN=https://your-app.vercel.app`
+     - `EMBEDDING_PROVIDER=gemini` (or `huggingface` with `HF_TOKEN`) so embeddings use 0 MB local RAM inside Render's 512 MB free limit, plus `GEMINI_API_KEY` or `GROQ_API_KEY` (`LLM_PROVIDER=auto`).
+   - Verify `https://your-service.onrender.com/health` returns `{"status": "healthy"}`.
 5. **React Frontend — [Vercel](https://vercel.com)**
    - Import the GitHub repo, set **Root Directory** to `frontend`, and add:
-     - `VITE_API_BASE_URL=https://<YOUR_HF_USER>-<YOUR_SPACE_NAME>.hf.space/api/v1`
-   - Deploy and copy your Vercel URL back into HF Spaces' `FRONTEND_ORIGIN` variable.
+     - `VITE_API_BASE_URL=https://your-service.onrender.com/api/v1`
+   - Deploy and copy your Vercel URL back into Render's `FRONTEND_ORIGIN` variable.

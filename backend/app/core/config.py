@@ -50,11 +50,12 @@ class Settings(BaseSettings):
     # CORS
     FRONTEND_ORIGIN: str = "http://localhost:5173"
 
-    # Embeddings (100% free local ONNX via fastembed, or deterministic local-hash for tests)
+    # Embeddings (fastembed | gemini | huggingface | local-hash)
     EMBEDDING_PROVIDER: str = "fastembed"
     EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
     EMBEDDING_DIM: int = 384
     EMBEDDING_BATCH_SIZE: int = 32
+    HF_TOKEN: str = ""
 
     # LLM Providers (100% free options: auto, extractive, ollama, groq, gemini)
     LLM_PROVIDER: str = "auto"

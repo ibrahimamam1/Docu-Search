@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET: str = "docusearch-files"
     S3_REGION: str = "us-east-1"
+    MAX_UPLOAD_SIZE_BYTES: int = 50 * 1024 * 1024  # 50 MB
+    PRESIGNED_PUT_TTL_SECONDS: int = 300  # 5 minutes
+    PRESIGNED_GET_TTL_SECONDS: int = 900  # 15 minutes
 
     # Auth
     JWT_SECRET_KEY: str = "dev-only-change-me-in-production-32bytes-minimum"

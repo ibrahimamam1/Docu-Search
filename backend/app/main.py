@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.db import AsyncSessionLocal, engine
+from app.services.storage import get_storage_service
 
 settings = get_settings()
 
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
     """Manage startup and shutdown of shared async clients."""
     app.state.redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
     app.state.http = httpx.AsyncClient(timeout=3.0)
+    await get_storage_service().ensure_bucket_exists()
     try:
         yield
     finally:

@@ -185,7 +185,12 @@ def chunk_blocks(
         )
         blk_tokens = estimate_tokens(blk.text)
 
-        if buffer and buffer_tokens + blk_tokens > target_tokens:
+        # Keep chunks scoped to a single page so page numbers and bbox highlights stay exact.
+        if buffer and blk_with_heading.page_number != buffer[-1].page_number:
+            _flush()
+            buffer = []
+            buffer_tokens = 0
+        elif buffer and buffer_tokens + blk_tokens > target_tokens:
             _flush()
             # If the buffered overlap still leaves us over target, clear overlap to make progress.
             if buffer and buffer_tokens + blk_tokens > target_tokens * 1.25:

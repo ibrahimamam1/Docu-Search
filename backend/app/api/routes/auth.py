@@ -16,6 +16,7 @@ from app.core.security import (
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceRole
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.services.demo_seed import seed_demo_workspace
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
@@ -159,6 +160,19 @@ async def demo_login(
         )
         await db.commit()
         await db.refresh(user)
+    else:
+        workspace = (
+            await db.execute(
+                select(Workspace)
+                .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
+                .where(WorkspaceMember.user_id == user.id)
+                .order_by(Workspace.created_at.asc())
+            )
+        ).scalars().first()
+
+    if workspace is not None:
+        await seed_demo_workspace(db, workspace.id, user.id)
+
     return _issue_session(user, response)
 
 

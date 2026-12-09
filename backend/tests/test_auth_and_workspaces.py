@@ -92,12 +92,27 @@ async def test_demo_login_is_idempotent(client: AsyncClient):
         headers={"Authorization": f"Bearer {first_token}"},
     )
     assert ws_list.status_code == 200
-    assert any(ws["name"] == "Demo Workspace" for ws in ws_list.json())
+    demo_ws = next(ws for ws in ws_list.json() if ws["name"] == "Demo Workspace")
 
-    # Second demo call reuses the same demo user and workspace
+    docs_resp = await client.get(
+        f"{API}/workspaces/{demo_ws['id']}/documents",
+        headers={"Authorization": f"Bearer {first_token}"},
+    )
+    assert docs_resp.status_code == 200
+    docs = docs_resp.json()
+    assert len(docs) == 3
+    assert all(d["status"] == "ready" for d in docs)
+
+    # Second demo call reuses the same demo user and workspace without duplicating docs
     second = await client.post(f"{API}/auth/demo")
     assert second.status_code == 200
     assert second.json()["user"]["id"] == first.json()["user"]["id"]
+
+    docs_after = await client.get(
+        f"{API}/workspaces/{demo_ws['id']}/documents",
+        headers={"Authorization": f"Bearer {first_token}"},
+    )
+    assert len(docs_after.json()) == 3
 
 
 @pytest.mark.asyncio

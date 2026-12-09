@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 import uuid
 from dataclasses import dataclass
@@ -13,6 +14,12 @@ from app.services.embeddings import EmbeddingProvider, get_embedding_provider
 
 RRF_K = 60
 CANDIDATE_LIMIT = 40
+_LEXICAL_TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
+_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "do", "does", "for", "from",
+    "how", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "what",
+    "when", "where", "which", "who", "why", "with",
+}
 
 
 @dataclass
@@ -64,6 +71,18 @@ async def _dense_pass(
     return [(chunk, filename, float(sim)) for chunk, filename, sim in rows]
 
 
+def _build_or_websearch_query(query: str) -> str:
+    """Convert natural language queries into OR-joined terms for high-recall lexical search."""
+    tokens = [
+        t for t in _LEXICAL_TOKEN_RE.findall(query) if t.lower() not in _STOPWORDS
+    ]
+    if not tokens:
+        tokens = _LEXICAL_TOKEN_RE.findall(query)
+    # Deduplicate while preserving order; websearch_to_tsquery safely parses 'A OR B OR C'.
+    unique_tokens = list(dict.fromkeys(tokens))[:16]
+    return " OR ".join(unique_tokens) if unique_tokens else query
+
+
 async def _sparse_pass(
     workspace_id: uuid.UUID,
     query: str,
@@ -71,7 +90,8 @@ async def _sparse_pass(
     limit: int = CANDIDATE_LIMIT,
 ) -> list[tuple[DocumentChunk, str, float]]:
     """Retrieve top candidates by PostgreSQL full-text lexical ranking (ts_rank_cd)."""
-    ts_query = func.websearch_to_tsquery("english", query)
+    or_query = _build_or_websearch_query(query)
+    ts_query = func.websearch_to_tsquery("english", or_query)
     rank_expr = func.ts_rank_cd(DocumentChunk.search_vector, ts_query)
     stmt = (
         select(DocumentChunk, Document.filename, rank_expr.label("lex_score"))

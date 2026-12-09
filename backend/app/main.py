@@ -1,3 +1,5 @@
+import time
+import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -5,7 +7,7 @@ import httpx
 import redis.asyncio as aioredis
 from arq import create_pool
 from arq.connections import RedisSettings
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
@@ -15,9 +17,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.db import AsyncSessionLocal, engine
+from app.core.logging import configure_logging, get_logger, log_event, request_id_ctx
 from app.services.storage import get_storage_service
 
 settings = get_settings()
+configure_logging()
+logger = get_logger("docusearch.api")
 
 
 @asynccontextmanager
@@ -52,6 +57,31 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def request_context_middleware(request: Request, call_next):
+    """Attach/propagate X-Request-ID and emit structured request timing logs."""
+    req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    token = request_id_ctx.set(req_id)
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    finally:
+        request_id_ctx.reset(token)
+
+    duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    response.headers["X-Request-ID"] = req_id
+    log_event(
+        logger,
+        "http_request",
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
+        duration_ms=duration_ms,
+    )
+    return response
+
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 

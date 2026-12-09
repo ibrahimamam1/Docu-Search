@@ -142,6 +142,18 @@ class ObjectStorageService:
         """Download raw file bytes from storage for worker ingestion."""
         return await anyio.to_thread.run_sync(self._download_bytes_sync, object_key)
 
+    def _upload_bytes_sync(self, object_key: str, data: bytes, content_type: str) -> None:
+        self._internal.put_object(
+            Bucket=self.bucket,
+            Key=object_key,
+            Body=data,
+            ContentType=content_type,
+        )
+
+    async def upload_bytes(self, object_key: str, data: bytes, content_type: str) -> None:
+        """Upload bytes directly from the backend (used for demo workspace seeding)."""
+        await anyio.to_thread.run_sync(self._upload_bytes_sync, object_key, data, content_type)
+
 
 @lru_cache
 def get_storage_service() -> ObjectStorageService:

@@ -1,4 +1,10 @@
+import os
+
+# Use fast deterministic embeddings in Pytest so tests never download models over network.
+os.environ["EMBEDDING_PROVIDER"] = "local-hash"
+
 from collections.abc import AsyncGenerator
+from unittest.mock import AsyncMock, patch
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -23,6 +29,13 @@ async def clean_db() -> AsyncGenerator[None, None]:
     yield
     # Dispose pooled asyncpg connections so the next test's event loop starts fresh.
     await engine.dispose()
+
+
+@pytest_asyncio.fixture(autouse=True)
+def prevent_live_worker_race():
+    """Avoid pushing test jobs onto a developer's concurrently running ARQ worker."""
+    with patch("arq.connections.ArqRedis.enqueue_job", new_callable=AsyncMock):
+        yield
 
 
 @pytest_asyncio.fixture

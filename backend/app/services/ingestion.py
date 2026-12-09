@@ -1,4 +1,5 @@
 import json
+import time
 import uuid
 from datetime import UTC, datetime
 
@@ -8,6 +9,7 @@ from sqlalchemy import delete
 
 from app.core.config import get_settings
 from app.core.db import AsyncSessionLocal
+from app.core.logging import get_logger, log_event
 from app.models.chunk import DocumentChunk
 from app.models.document import Document, DocumentStatus
 from app.services.chunker import chunk_blocks
@@ -16,6 +18,7 @@ from app.services.parser import UnparseableDocumentError, parse_document_bytes
 from app.services.storage import ObjectStorageService, get_storage_service
 
 settings = get_settings()
+logger = get_logger("docusearch.ingestion")
 
 DLQ_KEY = "dlq:ingestion"
 
@@ -115,6 +118,7 @@ async def process_document_ingestion(
     """
     storage = storage or get_storage_service()
     embedder = embedder or get_embedding_provider()
+    started = time.perf_counter()
 
     async with AsyncSessionLocal() as session:
         doc = await session.get(Document, document_id)
@@ -230,5 +234,16 @@ async def process_document_ingestion(
         status=DocumentStatus.READY,
         page_count=parsed.page_count,
         chunk_count=len(chunks),
+    )
+    total_ms = round((time.perf_counter() - started) * 1000, 2)
+    log_event(
+        logger,
+        "document_ingested",
+        document_id=str(document_id),
+        workspace_id=str(workspace_id),
+        page_count=parsed.page_count,
+        chunk_count=len(chunks),
+        duration_ms=total_ms,
+        ms_per_page=round(total_ms / max(1, parsed.page_count), 2),
     )
     return len(chunks)

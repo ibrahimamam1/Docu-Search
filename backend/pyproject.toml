@@ -13,6 +13,9 @@ dependencies = [
     "alembic>=1.14.0",
     "redis>=5.2.0",
     "httpx>=0.28.0",
+    "pyjwt>=2.10.0",
+    "pwdlib[argon2]>=0.2.1",
+    "email-validator>=2.2.0",
 ]
 
 [project.optional-dependencies]

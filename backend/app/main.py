@@ -4,11 +4,13 @@ from typing import Any
 import httpx
 import redis.asyncio as aioredis
 from fastapi import FastAPI, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.db import AsyncSessionLocal, engine
 
@@ -33,6 +35,16 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.FRONTEND_ORIGIN],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
 async def _check_postgres() -> dict[str, Any]:

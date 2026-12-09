@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
+    # CORS
+    FRONTEND_ORIGIN: str = "http://localhost:5173"
+
 
 @lru_cache
 def get_settings() -> Settings:

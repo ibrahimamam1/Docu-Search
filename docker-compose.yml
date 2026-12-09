@@ -54,6 +54,8 @@ services:
       minio:
         condition: service_started
     environment:
+      PORT: "8000"
+      RUN_EMBEDDED_WORKER: "false"
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DEBUG: "false"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-docusearch}:${POSTGRES_PASSWORD:-docusearch_dev_password}@postgres:5432/${POSTGRES_DB:-docusearch}
@@ -88,6 +90,8 @@ services:
       backend:
         condition: service_started
     environment:
+      PORT: "8000"
+      RUN_EMBEDDED_WORKER: "false"
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DEBUG: "false"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-docusearch}:${POSTGRES_PASSWORD:-docusearch_dev_password}@postgres:5432/${POSTGRES_DB:-docusearch}

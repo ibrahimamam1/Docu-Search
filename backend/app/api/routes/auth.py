@@ -33,12 +33,13 @@ def _issue_session(user: User, response: Response) -> TokenResponse:
     """Create access JWT + set HTTP-only refresh cookie on the response."""
     access_token = create_access_token(user.id)
     refresh_token = create_refresh_token(user.id)
+    is_prod = settings.ENVIRONMENT == "production"
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
         httponly=True,
-        secure=settings.ENVIRONMENT == "production",
-        samesite="lax",
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
         path=_cookie_path(),
     )
@@ -132,7 +133,13 @@ async def refresh_access_token(
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(response: Response) -> None:
     """Clear the HTTP-only refresh token cookie."""
-    response.delete_cookie(key=REFRESH_COOKIE_NAME, path=_cookie_path())
+    is_prod = settings.ENVIRONMENT == "production"
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        path=_cookie_path(),
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
+    )
 
 
 @router.post("/demo", response_model=TokenResponse)

@@ -7,6 +7,7 @@ import httpx
 import redis.asyncio as aioredis
 from arq import create_pool
 from arq.connections import RedisSettings
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -107,20 +108,20 @@ async def _check_redis(redis_client: aioredis.Redis) -> dict[str, Any]:
         return {"ok": False, "error": str(exc)}
 
 
-async def _check_object_storage(http_client: httpx.AsyncClient) -> dict[str, Any]:
+async def _check_object_storage() -> dict[str, Any]:
     try:
-        resp = await http_client.get(f"{settings.S3_ENDPOINT_URL}/minio/health/live")
-        return {"ok": resp.status_code == 200, "status_code": resp.status_code}
-    except (httpx.HTTPError, OSError) as exc:
+        ok = await get_storage_service().check_bucket_reachable()
+        return {"ok": ok, "bucket": settings.S3_BUCKET}
+    except (ClientError, BotoCoreError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
 
 
 @app.get("/health", tags=["system"])
 async def health_check() -> JSONResponse:
-    """Verify FastAPI can reach PostgreSQL (pgvector), Redis, and MinIO."""
+    """Verify FastAPI can reach PostgreSQL (pgvector), Redis, and Object Storage."""
     pg = await _check_postgres()
     rd = await _check_redis(app.state.redis)
-    s3 = await _check_object_storage(app.state.http)
+    s3 = await _check_object_storage()
 
     all_ok = pg["ok"] and rd["ok"] and s3["ok"]
     http_status = status.HTTP_200_OK if all_ok else status.HTTP_503_SERVICE_UNAVAILABLE

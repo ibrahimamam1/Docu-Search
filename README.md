@@ -67,21 +67,31 @@ cd backend && .venv/bin/ruff check . && .venv/bin/pytest -v
 cd frontend && npm test && npm run build
 ```
 
-## 100% Free Production Deployment Guide
+## 100% Free Production Deployment Guide (No Credit Card Required)
 
-Every service in this stack has a zero-cost tier with no credit card or paid AI key required:
+Every service in this stack runs permanently at **$0/month without entering a credit card**:
 
-1. **PostgreSQL + `pgvector` — [Neon](https://neon.tech) (Free Tier: 0.5 GB)**
-   - Enable pgvector (`CREATE EXTENSION IF NOT EXISTS vector;` runs automatically via Alembic `0001_enable_pgvector`).
-   - Use the asyncpg DSN format: `postgresql+asyncpg://USER:PASS@HOST/DB?ssl=require`.
-2. **Redis — [Upstash](https://upstash.com) (Free Tier)**
-   - Copy the `rediss://...` TLS URL into `REDIS_URL`.
-3. **Object Storage — [Cloudflare R2](https://developers.cloudflare.com/r2/) (Free Tier: 10 GB/month, 0 egress fees)**
-   - Create a private bucket, add a CORS rule allowing your frontend origin (`GET`, `PUT`, `HEAD`), and set `S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and `S3_BUCKET`.
-4. **FastAPI API & ARQ Worker — [Render](https://render.com) or [Koyeb](https://www.koyeb.com) Free Web Service**
-   - Build from `backend/Dockerfile`.
-   - Set `ENVIRONMENT=production`, a strong `JWT_SECRET_KEY`, and `FRONTEND_ORIGIN=https://your-app.vercel.app`.
-   - Note on free single-container memory (512 MB): set `EMBEDDING_PROVIDER=fastembed` (`BAAI/bge-small-en-v1.5` ONNX runs on CPU with small footprint) or `LLM_PROVIDER=gemini` / `groq` (free tiers at Google AI Studio / Groq) — or leave `LLM_PROVIDER=extractive` for zero-API-key grounded answers.
-5. **React Frontend — [Vercel](https://vercel.com) or [Cloudflare Pages](https://pages.cloudflare.com) (Free Tier)**
-   - Root directory: `frontend`, build command: `npm run build`, output directory: `dist`.
-   - Set `VITE_API_BASE_URL=https://your-backend-url.onrender.com/api/v1`.
+1. **PostgreSQL + `pgvector` — [Neon](https://neon.tech)**
+   - Create a free project (`pgvector` is built in; Alembic runs `CREATE EXTENSION IF NOT EXISTS vector` automatically).
+   - Copy the standard connection string (`postgresql://...`). The backend automatically normalizes `postgresql://` and `?sslmode=require` for `asyncpg`.
+2. **Redis — [Upstash](https://upstash.com)**
+   - Create a free Redis database and copy the `rediss://...` TLS URL into `REDIS_URL`.
+3. **Object Storage (S3) — [Backblaze B2](https://www.backblaze.com/cloud-storage)**
+   - Create a private bucket and an App Key with Read/Write access to that bucket.
+   - Note the S3 Endpoint (e.g. `https://s3.us-west-004.backblazeb2.com`) and region (`us-west-004`).
+   - Under **Bucket Settings → CORS Rules**, allow `PUT`, `GET`, `HEAD` from your Vercel origin (`https://your-app.vercel.app`).
+4. **Backend API + ARQ Worker — [Hugging Face Spaces](https://huggingface.co/spaces) (Docker Space, 16 GB RAM Free)**
+   - Create a new **Docker** Space (public, blank template).
+   - Push only the `backend/` folder to your Space using Git subtree:
+     ```bash
+     git remote add hf https://huggingface.co/spaces/<YOUR_HF_USER>/<YOUR_SPACE_NAME>
+     git subtree push --prefix backend hf main
+     ```
+   - In the Space **Settings → Variables and Secrets**, add:
+     - Secrets: `DATABASE_URL`, `REDIS_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `JWT_SECRET_KEY`, and optionally `GEMINI_API_KEY` or `GROQ_API_KEY`
+     - Variables: `ENVIRONMENT=production`, `DEBUG=false`, `S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_BUCKET`, `S3_REGION`, `FRONTEND_ORIGIN=https://your-app.vercel.app`, `EMBEDDING_PROVIDER=fastembed`, `LLM_PROVIDER=auto`
+   - Wait for `/health` at `https://<YOUR_HF_USER>-<YOUR_SPACE_NAME>.hf.space/health` to return `{"status": "healthy"}`.
+5. **React Frontend — [Vercel](https://vercel.com)**
+   - Import the GitHub repo, set **Root Directory** to `frontend`, and add:
+     - `VITE_API_BASE_URL=https://<YOUR_HF_USER>-<YOUR_SPACE_NAME>.hf.space/api/v1`
+   - Deploy and copy your Vercel URL back into HF Spaces' `FRONTEND_ORIGIN` variable.

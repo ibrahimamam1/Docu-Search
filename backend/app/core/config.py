@@ -1,9 +1,11 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-#path to .env
+# Look for .env in the repository root (one level above backend/)
 ROOT_DIR = Path(__file__).resolve().parents[3]
 
 
@@ -21,13 +23,15 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
 
+    # PostgreSQL + pgvector (asyncpg driver)
     DATABASE_URL: str = (
         "postgresql+asyncpg://docusearch:docusearch_dev_password@localhost:5432/docusearch"
     )
 
+    # Redis (task queue, pub/sub, rate limiting)
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # S3-compatible object storage (MinIO locally, R2/B2/S3 in prod)
+    # S3-compatible object storage (MinIO locally, Backblaze B2 / R2 / S3 in prod)
     S3_ENDPOINT_URL: str = "http://localhost:9000"
     S3_PUBLIC_ENDPOINT_URL: str = "http://localhost:9000"
     S3_ACCESS_KEY: str = "minioadmin"
@@ -64,6 +68,34 @@ class Settings(BaseSettings):
     # Rate Limiting (requests per 60s window)
     RATE_LIMIT_CHAT_PER_MIN: int = 30
     RATE_LIMIT_UPLOAD_PER_MIN: int = 20
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        """Accept standard Neon/Postgres DSNs and convert them cleanly for asyncpg."""
+        if not isinstance(value, str):
+            return value
+        if value.startswith("postgres://"):
+            value = "postgresql+asyncpg://" + value[len("postgres://") :]
+        elif value.startswith("postgresql://"):
+            value = "postgresql+asyncpg://" + value[len("postgresql://") :]
+
+        parsed = urlparse(value)
+        if not parsed.query:
+            return value
+
+        params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+        if "sslmode" in params:
+            sslmode = params.pop("sslmode")
+            if sslmode in {"require", "verify-ca", "verify-full"} and "ssl" not in params:
+                params["ssl"] = "require"
+        params.pop("channel_binding", None)
+        return urlunparse(parsed._replace(query=urlencode(params)))
+
+    @field_validator("FRONTEND_ORIGIN", mode="before")
+    @classmethod
+    def _strip_trailing_slash(cls, value: str) -> str:
+        return value.rstrip("/") if isinstance(value, str) else value
 
 
 @lru_cache

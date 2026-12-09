@@ -87,6 +87,14 @@ class ObjectStorageService:
         """Idempotently create the private bucket and configure CORS on startup."""
         await anyio.to_thread.run_sync(self._ensure_bucket_sync)
 
+    def _head_bucket_sync(self) -> bool:
+        self._internal.head_bucket(Bucket=self.bucket)
+        return True
+
+    async def check_bucket_reachable(self) -> bool:
+        """Verify S3/MinIO/B2/R2 bucket connectivity across any S3-compatible provider."""
+        return await anyio.to_thread.run_sync(self._head_bucket_sync)
+
     def create_presigned_put_url(
         self, object_key: str, content_type: str, content_length: int
     ) -> str:

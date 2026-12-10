@@ -17,7 +17,12 @@ import type {
 } from "../types/api";
 import { readSseStream } from "./sse";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+function normalizeApiBase(raw: string | undefined): string {
+  const base = (raw || "/api/v1").trim().replace(/\/+$/, "");
+  return base.endsWith("/api/v1") ? base : `${base}/api/v1`;
+}
+
+const API_BASE = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
 
 export class ApiError extends Error {
   status: number;

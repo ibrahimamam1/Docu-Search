@@ -70,7 +70,7 @@ class ObjectStorageService:
                 CORSConfiguration={
                     "CORSRules": [
                         {
-                            "AllowedOrigins": [settings.FRONTEND_ORIGIN],
+                            "AllowedOrigins": settings.cors_origins,
                             "AllowedMethods": ["GET", "PUT", "HEAD"],
                             "AllowedHeaders": ["*"],
                             "ExposeHeaders": ["ETag"],

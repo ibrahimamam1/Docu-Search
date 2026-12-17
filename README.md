@@ -1,6 +1,17 @@
 # DocuSearch — Document Intelligence & Hybrid Search Workspace
 
-A multi-tenant knowledge platform built with **React (TypeScript)**, **FastAPI (Async)**, **ARQ + Redis**, **PostgreSQL + pgvector**, and **MinIO / S3-compatible object storage**. Designed to run and deploy **100% free**.
+A knowledge platform built with **React (TypeScript)**, **FastAPI (Async)**, **ARQ + Redis**, **PostgreSQL + pgvector**, and **MinIO / S3-compatible object storage**.
+
+## Features
+
+- Organize documents into isolated workspaces with role-based access control.
+- Support PDF, DOCX, Markdown, and TXT documents.
+- SHA-256-based document deduplication.
+- Perform natural-language queries across documents.
+- Layout-aware text extraction with inline citations linked directly to exact source passages and PDF locations.
+- Multiple retrieval strategies: Vector, Lexical, and Hybrid search.
+- Retrieval-Augmented Generation (RAG) with context-aware conversational history.
+- Automatic personal workspace provisioning and multi-tenant access control.
 
 ## Live Demo
 
